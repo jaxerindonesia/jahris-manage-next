@@ -4,14 +4,13 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { ensureTenantScope, requireSessionUser } from "@/lib/auth/tenant";
-import { requirePermission } from "@/lib/auth/permission";
+import { resolvePayrollReadScope } from "@/lib/helper/payroll-access";
 
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (auth.error) return auth.error;
-    const forbid = requirePermission(auth.user, "payrolls", "get-all");
-    if (forbid) return forbid;
+    const { ownerId } = resolvePayrollReadScope(auth.user, "get-all");
 
     const yearParam = new URL(req.url).searchParams.get("year");
     const year = yearParam ? Number(yearParam) : new Date().getFullYear();
@@ -22,6 +21,7 @@ export async function GET(req: NextRequest) {
     const where: Prisma.PayrollWhereInput = { year, deletedAt: null };
     const tenantId = ensureTenantScope(auth.user);
     if (tenantId) where.tenantId = tenantId;
+    if (ownerId) where.userId = ownerId;
 
     const [total, paid, pending] = await Promise.all([
       prisma.payroll.aggregate({ where, _sum: { totalSalary: true } }),

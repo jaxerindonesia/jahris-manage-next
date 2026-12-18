@@ -8,13 +8,13 @@ import { requirePermission } from "@/lib/auth/permission";
 import { createPayrollForUser } from "@/lib/helper/payroll-create";
 import { getPayrollSlipAttendance } from "@/lib/helper/payroll-slip-attendance";
 import { writeAuditLog } from "@/lib/security/audit-log";
+import { resolvePayrollReadScope } from "@/lib/helper/payroll-access";
 
 export async function GET(req: NextRequest) {
   try {
     const auth = await requireSessionUser();
     if (auth.error) return auth.error;
-    const forbid = requirePermission(auth.user, "payrolls", "get-all");
-    if (forbid) return forbid;
+    const { ownerId } = resolvePayrollReadScope(auth.user, "get-all");
 
     const { searchParams } = new URL(req.url);
     const page = Math.max(1, parseInt(searchParams.get("page") || "1"));
@@ -30,6 +30,7 @@ export async function GET(req: NextRequest) {
     const where: Prisma.PayrollWhereInput = {};
     const scopedTenantId = ensureTenantScope(auth.user);
     if (scopedTenantId) where.tenantId = scopedTenantId;
+    if (ownerId) where.userId = ownerId;
 
     if (activeEmployeesOnly) where.user = { status: "active" };
 

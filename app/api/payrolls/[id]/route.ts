@@ -14,6 +14,7 @@ import { getPayrollSalarySummary } from "@/lib/helper/payroll-salary";
 import { getPayrollSlipAttendance } from "@/lib/helper/payroll-slip-attendance";
 import { lockPayrollJournal, syncPayrollJournal } from "@/lib/helper/payroll-journal";
 import { writeAuditLog } from "@/lib/security/audit-log";
+import { resolvePayrollReadScope } from "@/lib/helper/payroll-access";
 import { diffActivityLogFields, pickActivityLogFields } from "@/lib/helper/activity-log-diff";
 
 type Params = {
@@ -27,12 +28,15 @@ export async function GET(_: Request, { params }: Params) {
   try {
     const auth = await requireSessionUser();
     if (auth.error) return auth.error;
-    const forbid = requirePermission(auth.user, "payrolls", "get-by-id");
-    if (forbid) return forbid;
+    const { ownerId } = resolvePayrollReadScope(auth.user, "get-by-id");
     const scopedTenantId = ensureTenantScope(auth.user);
 
     const item = await prisma.payroll.findFirst({
-      where: { id: p.id, ...(scopedTenantId ? { tenantId: scopedTenantId } : {}) },
+      where: {
+        id: p.id,
+        ...(scopedTenantId ? { tenantId: scopedTenantId } : {}),
+        ...(ownerId ? { userId: ownerId } : {}),
+      },
       include: {
         componentValues: {
           orderBy: { createdAt: "asc" },
